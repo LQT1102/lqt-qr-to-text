@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DataMatrix Codec</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --border: #1e1e2e;
+    --accent: #00ff9d;
+    --accent2: #ff6b35;
+    --muted: #3a3a5c;
+    --text: #e8e8f0;
+    --text-dim: #6b6b8a;
+    --mono: 'Space Mono', monospace;
+    --display: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,157,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,157,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Glow orb */
+  body::after {
+    content: '';
+    position: fixed;
+    top: -200px;
+    right: -200px;
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(0,255,157,0.06) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* Header */
+  header {
+    padding: 40px 0 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 48px;
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .logo-icon {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    grid-template-columns: repeat(4,1fr);
+    grid-template-rows: repeat(4,1fr);
+    gap: 2px;
+  }
+
+  .logo-icon span {
+    background: var(--accent);
+    border-radius: 1px;
+    animation: flicker 3s infinite;
+  }
+
+  .logo-icon span:nth-child(2n) { animation-delay: 0.4s; }
+  .logo-icon span:nth-child(3n) { background: var(--muted); animation-delay: 0.8s; }
+  .logo-icon span:nth-child(5) { background: var(--bg); }
+  .logo-icon span:nth-child(10) { background: var(--bg); }
+
+  @keyframes flicker {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.7; }
+  }
+
+  .logo-text h1 {
+    font-family: var(--display);
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+
+  .logo-text p {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .badge {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    padding: 4px 10px;
+    border-radius: 2px;
+    opacity: 0.7;
+  }
+
+  /* Tab switcher */
+  .tabs {
+    display: flex;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    width: fit-content;
+    margin-bottom: 40px;
+  }
+
+  .tab {
+    padding: 12px 28px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    color: var(--text-dim);
+    transition: all 0.2s;
+    position: relative;
+  }
+
+  .tab.active {
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 700;
+  }
+
+  .tab:not(.active):hover {
+    color: var(--text);
+    background: var(--surface);
+  }
+
+  /* Panels */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 1px dashed var(--muted);
+    border-radius: 4px;
+    padding: 64px 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(0,255,157,0.03) 0%, transparent 60%);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .upload-zone:hover, .upload-zone.dragging {
+    border-color: var(--accent);
+  }
+
+  .upload-zone:hover::before, .upload-zone.dragging::before {
+    opacity: 1;
+  }
+
+  .upload-zone.dragging {
+    background: rgba(0,255,157,0.05);
+    transform: scale(1.005);
+  }
+
+  .upload-icon {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .upload-icon svg {
+    width: 100%;
+    height: 100%;
+    stroke: var(--accent);
+    opacity: 0.6;
+  }
+
+  .upload-zone h3 {
+    font-family: var(--display);
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: var(--text);
+  }
+
+  .upload-zone p {
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.6;
+  }
+
+  .upload-zone p span {
+    color: var(--accent);
+  }
+
+  input[type="file"] { display: none; }
+
+  /* Selected file info */
+  .file-info {
+    margin-top: 16px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .file-info.visible { display: flex; }
+
+  .file-name {
+    font-size: 13px;
+    color: var(--accent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+  }
+
+  .file-size {
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  /* Btn */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 28px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    border-radius: 3px;
+    transition: all 0.2s;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: var(--bg);
+    margin-top: 20px;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: #00e88d;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(0,255,157,0.25);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--text-dim);
+    border: 1px solid var(--border);
+    font-size: 11px;
+    padding: 8px 16px;
+  }
+
+  .btn-secondary:hover {
+    border-color: var(--muted);
+    color: var(--text);
+  }
+
+  /* Stats bar */
+  .stats {
+    display: flex;
+    gap: 1px;
+    margin: 24px 0;
+    background: var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .stat {
+    flex: 1;
+    background: var(--surface);
+    padding: 16px 20px;
+  }
+
+  .stat-label {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .stat-value {
+    font-family: var(--display);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .stat-value.orange { color: var(--accent2); }
+
+  /* Progress */
+  .progress-wrap {
+    margin: 24px 0;
+    display: none;
+  }
+
+  .progress-wrap.visible { display: block; }
+
+  .progress-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .progress-bar {
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #00ccff);
+    border-radius: 2px;
+    transition: width 0.3s ease;
+    box-shadow: 0 0 12px rgba(0,255,157,0.5);
+  }
+
+  /* Image grid */
+  .image-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+    margin-top: 24px;
+  }
+
+  .barcode-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: all 0.2s;
+    animation: fadeIn 0.3s ease forwards;
+    opacity: 0;
+  }
+
+  @keyframes fadeIn {
+    to { opacity: 1; transform: translateY(0); }
+    from { opacity: 0; transform: translateY(8px); }
+  }
+
+  .barcode-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+
+  .barcode-card img {
+    width: 100%;
+    display: block;
+    background: #fff;
+  }
+
+  .barcode-label {
+    padding: 8px 10px;
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  /* Download all */
+  .action-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  /* Decode multi-file */
+  .file-list {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .file-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-size: 12px;
+    animation: fadeIn 0.2s ease forwards;
+    opacity: 0;
+  }
+
+  .file-chip .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .file-chip .chip-name {
+    flex: 1;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .file-chip .chip-size {
+    color: var(--text-dim);
+    font-size: 10px;
+  }
+
+  /* Result output */
+  .result-box {
+    margin-top: 24px;
+    display: none;
+  }
+
+  .result-box.visible { display: block; }
+
+  .result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: rgba(0,255,157,0.05);
+    border: 1px solid rgba(0,255,157,0.2);
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .result-header .ok {
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .result-header .ok::before {
+    content: '✓';
+    font-size: 14px;
+  }
+
+  .result-textarea {
+    width: 100%;
+    min-height: 200px;
+    background: var(--surface);
+    border: 1px solid rgba(0,255,157,0.2);
+    border-radius: 0 0 4px 4px;
+    padding: 16px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    resize: vertical;
+    outline: none;
+    line-height: 1.7;
+  }
+
+  /* Text fullscreen modal */
+  .text-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.88);
+    backdrop-filter: blur(8px);
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .text-modal-overlay.open { opacity: 1; pointer-events: all; }
+  .text-modal-box {
+    width: 90vw;
+    height: 88vh;
+    background: var(--surface);
+    border: 1px solid rgba(0,255,157,0.25);
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    transform: scale(0.96);
+    transition: transform 0.2s;
+    overflow: hidden;
+  }
+  .text-modal-overlay.open .text-modal-box { transform: scale(1); }
+  .text-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .text-modal-header span {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .text-modal-header .modal-actions { display: flex; gap: 8px; }
+  .text-modal-body {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+  .text-modal-body textarea {
+    flex: 1;
+    width: 100%;
+    background: var(--bg);
+    border: none;
+    padding: 20px 24px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text);
+    resize: none;
+    outline: none;
+    line-height: 1.75;
+  }
+  .text-modal-footer {
+    padding: 8px 16px;
+    border-top: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    display: flex;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .expand-btn {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    padding: 4px 6px;
+    font-size: 15px;
+    line-height: 1;
+    transition: color 0.15s;
+    border-radius: 3px;
+  }
+  .expand-btn:hover { color: var(--accent); }
+
+  /* Error */
+  .error-box {
+    margin-top: 16px;
+    padding: 14px 16px;
+    background: rgba(255,107,53,0.08);
+    border: 1px solid rgba(255,107,53,0.3);
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--accent2);
+    display: none;
+  }
+
+  .error-box.visible { display: block; }
+
+  /* Spinner */
+  .spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(0,255,157,0.2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* Cursor dot */
+  .cursor {
+    display: inline-block;
+    width: 8px;
+    height: 14px;
+    background: var(--accent);
+    margin-left: 2px;
+    animation: blink 1s step-end infinite;
+    vertical-align: middle;
+    opacity: 0.8;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  /* Section heading */
+  .section-title {
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Tooltip on hover barcode */
+  .barcode-card:hover .barcode-label {
+    color: var(--accent);
+  }
+
+  /* Modal lightbox */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    backdrop-filter: blur(6px);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    max-width: 90vw;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform: scale(0.93);
+    transition: transform 0.2s;
+  }
+  .modal-overlay.open .modal-box { transform: scale(1); }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+  .modal-header .modal-title { color: var(--accent); }
+  .modal-nav { display: flex; align-items: center; gap: 8px; }
+  .modal-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.15s;
+    letter-spacing: 1px;
+  }
+  .modal-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .modal-btn.close-btn { font-size: 16px; padding: 4px 10px; }
+  .modal-img-wrap {
+    overflow: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    flex: 1;
+    background: repeating-conic-gradient(#1a1a24 0% 25%, #111118 0% 50%) 0 0 / 20px 20px;
+  }
+  .modal-img-wrap img {
+    max-width: 100%;
+    max-height: calc(90vh - 120px);
+    display: block;
+    image-rendering: pixelated;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+    cursor: zoom-in;
+    transition: transform 0.2s;
+  }
+  .modal-img-wrap img.zoomed { max-width: none; max-height: none; cursor: zoom-out; }
+  .modal-footer {
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .header-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .image-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    .stats { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="logo-text">
+          <h1>DataMatrix Codec<span class="cursor"></span></h1>
+          <p>File → Barcode · Barcode → File</p>
+        </div>
+      </div>
+      <div class="badge">v1.0</div>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('encode')">⟶ Encode</button>
+    <button class="tab" onclick="switchTab('decode')">⟵ Decode</button>
+  </div>
+
+  <!-- ENCODE PANEL -->
+  <div id="panel-encode" class="panel active">
+    <p class="section-title">Chọn file cần mã hóa</p>
+
+    <div class="upload-zone" id="encode-zone" onclick="document.getElementById('encode-file').click()">
+      <div class="upload-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+          <polyline points="16 12 12 8 8 12"/>
+          <line x1="12" y1="8" x2="12" y2="20"/>
+        </svg>
+      </div>
+      <h3>Kéo thả hoặc chọn file</h3>
+      <p>Bất kỳ định dạng văn bản nào — <span>.txt, .json, .csv, .xml…</span></p>
+      <p style="margin-top:6px;font-size:11px;">File sẽ được nén rồi chia thành các mã DataMatrix</p>
+    </div>
+    <input type="file" id="encode-file" onchange="onEncodeFileSelect(this)">
+
+    <div class="file-info" id="encode-file-info">
+      <span class="file-name" id="encode-fname"></span>
+      <span class="file-size" id="encode-fsize"></span>
+    </div>
+
+    <div>
+      <button class="btn btn-primary" id="btn-encode" onclick="doEncode()" disabled>
+        <div class="spinner" id="encode-spinner"></div>
+        <span id="encode-btn-text">Encode →</span>
+      </button>
+    </div>
+
+    <div class="error-box" id="encode-error"></div>
+    <div class="progress-wrap" id="encode-progress">
+      <div class="progress-label">
+        <span>Đang xử lý…</span>
+        <span id="encode-pct">0%</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="encode-pfill" style="width:0%"></div></div>
+    </div>
+
+    <div id="encode-result"></div>
+  </div>
+
+  <!-- DECODE PANEL -->
+  <div id="panel-decode" class="panel">
+    <p class="section-title">Chọn ảnh DataMatrix</p>
+
+    <div class="upload-zone" id="decode-zone" onclick="document.getElementById('decode-files').click()">
+      <div class="upload-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+      </div>
+      <h3>Tải lên ảnh mã vạch</h3>
+      <p>Chọn <span>nhiều file PNG</span> · kéo thả · hoặc <span>Ctrl+V</span> paste</p>
+      <p style="margin-top:6px;font-size:11px;">Thứ tự không quan trọng — hệ thống tự ghép lại</p>
+      <div id="paste-toast" style="display:none;margin-top:12px;font-size:11px;color:var(--accent);letter-spacing:1px;">✓ Đã paste ảnh</div>
+    </div>
+    <input type="file" id="decode-files" multiple accept="image/*" onchange="onDecodeFilesSelect(this)">
+
+    <div class="file-list" id="decode-file-list"></div>
+
+    <div>
+      <button class="btn btn-primary" id="btn-decode" onclick="doDecode()" disabled>
+        <div class="spinner" id="decode-spinner"></div>
+        <span id="decode-btn-text">Decode →</span>
+      </button>
+    </div>
+
+    <div class="error-box" id="decode-error"></div>
+
+    <div class="result-box" id="decode-result-box">
+      <div class="result-header">
+        <span class="ok" id="decode-ok-msg">Giải mã thành công</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn btn-secondary" onclick="copyResult()">Copy</button>
+          <button class="btn btn-secondary" onclick="downloadResult()">Download</button>
+          <button class="expand-btn" onclick="openTextModal()" title="Xem toàn màn hình">&#x26F6;</button>
+        </div>
+      </div>
+      <textarea class="result-textarea" id="decode-output" readonly></textarea>
+    </div>
+    <div class="error-box" id="decode-error-detail"></div>
+  </div>
+</div>
+
+<script>
+  let encodeFile = null;
+  let decodeFiles = [];
+  let decodeResultText = '';
+
+  // TAB SWITCH
+  function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach((t, i) => {
+      t.classList.toggle('active', (i === 0) === (tab === 'encode'));
+    });
+    document.getElementById('panel-encode').classList.toggle('active', tab === 'encode');
+    document.getElementById('panel-decode').classList.toggle('active', tab === 'decode');
+  }
+
+  // DRAG DROP — encode
+  const encodeZone = document.getElementById('encode-zone');
+  encodeZone.addEventListener('dragover', e => { e.preventDefault(); encodeZone.classList.add('dragging'); });
+  encodeZone.addEventListener('dragleave', () => encodeZone.classList.remove('dragging'));
+  encodeZone.addEventListener('drop', e => {
+    e.preventDefault();
+    encodeZone.classList.remove('dragging');
+    const files = e.dataTransfer.files;
+    if (files.length) setEncodeFile(files[0]);
+  });
+
+  // DRAG DROP — decode
+  const decodeZone = document.getElementById('decode-zone');
+  decodeZone.addEventListener('dragover', e => { e.preventDefault(); decodeZone.classList.add('dragging'); });
+  decodeZone.addEventListener('dragleave', () => decodeZone.classList.remove('dragging'));
+  decodeZone.addEventListener('drop', e => {
+    e.preventDefault();
+    decodeZone.classList.remove('dragging');
+    setDecodeFiles(e.dataTransfer.files);
+  });
+
+  function onEncodeFileSelect(input) {
+    if (input.files.length) setEncodeFile(input.files[0]);
+  }
+
+  function setEncodeFile(file) {
+    encodeFile = file;
+    document.getElementById('encode-fname').textContent = file.name;
+    document.getElementById('encode-fsize').textContent = formatSize(file.size);
+    document.getElementById('encode-file-info').classList.add('visible');
+    document.getElementById('btn-encode').disabled = false;
+    document.getElementById('encode-result').innerHTML = '';
+    hideError('encode-error');
+    document.getElementById('encode-progress').classList.remove('visible');
+  }
+
+  function onDecodeFilesSelect(input) {
+    setDecodeFiles(input.files);
+  }
+
+  function setDecodeFiles(files) {
+    decodeFiles = [...decodeFiles, ...Array.from(files)];
+    renderDecodeFileList();
+    document.getElementById('decode-result-box').classList.remove('visible');
+    hideError('decode-error');
+    hideError('decode-error-detail');
+  }
+
+  // FORMAT SIZE
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(2) + ' MB';
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function showError(id, msg) {
+    const el = document.getElementById(id);
+    el.textContent = '⚠ ' + msg;
+    el.classList.add('visible');
+  }
+
+  function hideError(id) {
+    document.getElementById(id).classList.remove('visible');
+  }
+
+  function setLoading(prefix, loading) {
+    const spinner = document.getElementById(prefix + '-spinner');
+    const btnText = document.getElementById(prefix + '-btn-text');
+    const btn = document.getElementById('btn-' + prefix);
+    spinner.style.display = loading ? 'block' : 'none';
+    btnText.textContent = loading ? 'Đang xử lý…' : (prefix === 'encode' ? 'Encode →' : 'Decode →');
+    btn.disabled = loading;
+  }
+
+  // FAKE PROGRESS
+  function animateProgress(pfillId, pctId, targetPct, duration) {
+    const fill = document.getElementById(pfillId);
+    const pct = document.getElementById(pctId);
+    let current = parseFloat(fill.style.width) || 0;
+    const step = (targetPct - current) / (duration / 30);
+    const interval = setInterval(() => {
+      current = Math.min(current + step, targetPct);
+      fill.style.width = current + '%';
+      pct.textContent = Math.round(current) + '%';
+      if (current >= targetPct) clearInterval(interval);
+    }, 30);
+    return interval;
+  }
+
+  // —— ENCODE ——
+  async function doEncode() {
+    if (!encodeFile) return;
+    hideError('encode-error');
+    document.getElementById('encode-result').innerHTML = '';
+    setLoading('encode', true);
+
+    const progress = document.getElementById('encode-progress');
+    progress.classList.add('visible');
+    document.getElementById('encode-pfill').style.width = '0%';
+    document.getElementById('encode-pct').textContent = '0%';
+
+    let iv = animateProgress('encode-pfill', 'encode-pct', 60, 800);
+
+    const form = new FormData();
+    form.append('file', encodeFile);
+
+    try {
+      const res = await fetch('/encode', { method: 'POST', body: form });
+      const data = await res.json();
+
+      clearInterval(iv);
+      animateProgress('encode-pfill', 'encode-pct', 100, 300);
+
+      if (!res.ok) throw new Error(data.error || 'Lỗi server');
+
+      setTimeout(() => {
+        progress.classList.remove('visible');
+        setLoading('encode', false);
+        document.getElementById('btn-encode').disabled = false;
+        renderEncodeResult(data);
+      }, 400);
+
+    } catch (e) {
+      clearInterval(iv);
+      progress.classList.remove('visible');
+      setLoading('encode', false);
+      document.getElementById('btn-encode').disabled = false;
+      showError('encode-error', e.message);
+    }
+  }
+
+  function renderEncodeResult(data) {
+    const ratio = ((1 - data.compressed_size / data.original_size) * 100).toFixed(1);
+    const container = document.getElementById('encode-result');
+    container.innerHTML = `
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-label">File gốc</div>
+          <div class="stat-value">${formatSize(data.original_size)}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Sau nén</div>
+          <div class="stat-value orange">${formatSize(data.compressed_size)}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Tỉ lệ nén</div>
+          <div class="stat-value">${ratio}%</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Số mã</div>
+          <div class="stat-value">${data.total}</div>
+        </div>
+      </div>
+      <p class="section-title">Ảnh DataMatrix</p>
+      <div class="image-grid" id="encode-grid"></div>
+      <div class="action-bar">
+        <span style="font-size:12px;color:var(--text-dim);">${data.total} mã · ${escHtml(data.filename)}</span>
+        <button class="btn btn-primary" style="margin-top:0" onclick="downloadAll()">↓ Tải tất cả</button>
+      </div>
+    `;
+
+    const grid = document.getElementById('encode-grid');
+    data.images.forEach((img, i) => {
+      const card = document.createElement('div');
+      card.className = 'barcode-card';
+      card.style.animationDelay = (i * 0.06) + 's';
+      card.innerHTML = `
+        <img src="data:image/png;base64,${img.b64}" alt="Part ${img.index}" loading="lazy">
+        <div class="barcode-label">PART ${img.index} / ${img.total}</div>
+      `;
+      card.onclick = () => openModal(data.images, idx);
+      grid.appendChild(card);
+    });
+
+    // store for download all
+    window.__encodeData = data;
+  }
+
+  async function downloadAll() {
+    const data = window.__encodeData;
+    if (!data) return;
+    for (let i = 0; i < data.images.length; i++) {
+      await new Promise(r => setTimeout(r, i * 80));
+      downloadSingle(data.images[i].b64, data.images[i].filename);
+    }
+  }
+
+  function downloadSingle(b64, filename) {
+    const link = document.createElement('a');
+    link.href = 'data:image/png;base64,' + b64;
+    link.download = filename;
+    link.click();
+  }
+
+  // —— DECODE ——
+  async function doDecode() {
+    if (!decodeFiles.length) return;
+    hideError('decode-error');
+    hideError('decode-error-detail');
+    document.getElementById('decode-result-box').classList.remove('visible');
+    setLoading('decode', true);
+
+    const form = new FormData();
+    decodeFiles.forEach(f => form.append('files', f));
+
+    try {
+      const res = await fetch('/decode', { method: 'POST', body: form });
+      const data = await res.json();
+
+      setLoading('decode', false);
+      document.getElementById('btn-decode').disabled = false;
+
+      if (!res.ok) {
+        showError('decode-error', data.error || 'Lỗi giải mã');
+        if (data.details?.length) {
+          showError('decode-error-detail', 'Chi tiết: ' + data.details.join(' | '));
+        }
+        return;
+      }
+
+      decodeResultText = data.text;
+      document.getElementById('decode-output').value = data.text;
+      document.getElementById('decode-ok-msg').textContent =
+        `✓  ${data.parts} mã · ${formatSize(data.size)}${data.warnings?.length ? ' · ' + data.warnings.length + ' cảnh báo' : ''}`;
+      document.getElementById('decode-result-box').classList.add('visible');
+
+      if (data.warnings?.length) {
+        showError('decode-error-detail', 'Cảnh báo: ' + data.warnings.join(' | '));
+      }
+
+    } catch (e) {
+      setLoading('decode', false);
+      document.getElementById('btn-decode').disabled = false;
+      showError('decode-error', e.message);
+    }
+  }
+
+  function copyResult() {
+    navigator.clipboard.writeText(decodeResultText).then(() => {
+      const btn = event.target;
+      btn.textContent = 'Đã copy!';
+      setTimeout(() => btn.textContent = 'Copy', 1500);
+    });
+  }
+
+  // —— PASTE (Ctrl+V) ——
+  document.addEventListener('paste', (e) => {
+    // Only active when on decode tab
+    if (!document.getElementById('panel-decode').classList.contains('active')) return;
+
+    const items = Array.from(e.clipboardData.items).filter(i => i.type.startsWith('image/'));
+    if (!items.length) return;
+
+    e.preventDefault();
+
+    const newFiles = items.map(item => {
+      const blob = item.getAsFile();
+      // Give a readable name with timestamp
+      const name = `paste_${Date.now()}_${Math.random().toString(36).slice(2,6)}.png`;
+      return new File([blob], name, { type: blob.type });
+    });
+
+    // Merge with existing list
+    decodeFiles = [...decodeFiles, ...newFiles];
+    renderDecodeFileList();
+
+    // Flash toast
+    const toast = document.getElementById('paste-toast');
+    toast.textContent = `✓ Đã paste ${newFiles.length} ảnh (tổng ${decodeFiles.length})`;
+    toast.style.display = 'block';
+    clearTimeout(window.__pasteToast);
+    window.__pasteToast = setTimeout(() => toast.style.display = 'none', 2000);
+  });
+
+  function renderDecodeFileList() {
+    const list = document.getElementById('decode-file-list');
+    list.innerHTML = '';
+    decodeFiles.forEach((f, i) => {
+      const chip = document.createElement('div');
+      chip.className = 'file-chip';
+      chip.style.animationDelay = (i * 0.04) + 's';
+      chip.innerHTML = `
+        <span class="dot"></span>
+        <span class="chip-name">${escHtml(f.name)}</span>
+        <span class="chip-size">${formatSize(f.size)}</span>
+        <button onclick="removeDecodeFile(${i})" style="background:none;border:none;color:var(--text-dim);cursor:pointer;font-size:14px;padding:0 4px;line-height:1;" title="Xóa">×</button>
+      `;
+      list.appendChild(chip);
+    });
+    document.getElementById('btn-decode').disabled = decodeFiles.length === 0;
+  }
+
+  function removeDecodeFile(idx) {
+    decodeFiles.splice(idx, 1);
+    renderDecodeFileList();
+    if (!decodeFiles.length) {
+      document.getElementById('decode-result-box').classList.remove('visible');
+      hideError('decode-error');
+      hideError('decode-error-detail');
+    }
+  }
+
+  function downloadResult() {
+    const blob = new Blob([decodeResultText], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'decoded_output.txt';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // LIGHTBOX
+  let modalImages = [];
+  let modalCurrent = 0;
+
+  function openModal(images, startIdx) {
+    modalImages = images;
+    modalCurrent = startIdx;
+    renderModal();
+    document.getElementById('modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal() {
+    document.getElementById('modal').classList.remove('open');
+    document.body.style.overflow = '';
+    document.getElementById('modal-img').classList.remove('zoomed');
+  }
+
+  function renderModal() {
+    const img = modalImages[modalCurrent];
+    const el = document.getElementById('modal-img');
+    el.src = 'data:image/png;base64,' + img.b64;
+    el.classList.remove('zoomed');
+    document.getElementById('modal-title').textContent = 'PART ' + img.index + ' / ' + img.total;
+    document.getElementById('modal-counter').textContent = (modalCurrent + 1) + ' / ' + modalImages.length;
+  }
+
+  function modalNav(dir) {
+    modalCurrent = (modalCurrent + dir + modalImages.length) % modalImages.length;
+    renderModal();
+  }
+
+  function modalBgClick(e) {
+    if (e.target === document.getElementById('modal')) closeModal();
+  }
+
+  function toggleZoom(img) {
+    img.classList.toggle('zoomed');
+    img.style.cursor = img.classList.contains('zoomed') ? 'zoom-out' : 'zoom-in';
+  }
+
+  function downloadCurrentModal() {
+    const img = modalImages[modalCurrent];
+    downloadSingle(img.b64, img.filename);
+  }
+
+  function openTextModal() {
+    const text = document.getElementById('decode-output').value;
+    document.getElementById('text-modal-output').value = text;
+    const lines = text.split('\n').length;
+    const chars = text.length;
+    document.getElementById('text-modal-stats').textContent =
+      chars.toLocaleString() + ' ký tự · ' + lines.toLocaleString() + ' dòng';
+    document.getElementById('text-modal-title').textContent =
+      document.getElementById('decode-ok-msg').textContent;
+    document.getElementById('text-modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeTextModal() {
+    document.getElementById('text-modal').classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
+  function textModalBgClick(e) {
+    if (e.target === document.getElementById('text-modal')) closeTextModal();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (!document.getElementById('modal').classList.contains('open')) return;
+    if (e.key === 'Escape') { closeModal(); closeTextModal(); }
+    if (e.key === 'ArrowRight') modalNav(1);
+    if (e.key === 'ArrowLeft') modalNav(-1);
+  });
+</script>
+
+<div class="modal-overlay" id="modal" onclick="modalBgClick(event)">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-title">PART 1 / 1</span>
+      <div class="modal-nav">
+        <button class="modal-btn" onclick="modalNav(-1)">&#8592; Prev</button>
+        <button class="modal-btn" onclick="modalNav(1)">Next &#8594;</button>
+        <button class="modal-btn" onclick="downloadCurrentModal()">&#8595; Tai</button>
+        <button class="modal-btn close-btn" onclick="closeModal()">&#215;</button>
+      </div>
+    </div>
+    <div class="modal-img-wrap">
+      <img id="modal-img" src="" alt="" onclick="toggleZoom(this)">
+    </div>
+    <div class="modal-footer">
+      <span id="modal-counter"></span>
+      <span>Click anh de zoom &middot; ESC dong &middot; &#8592; &#8594; chuyen anh</span>
+    </div>
+  </div>
+</div>
+
+<div class="text-modal-overlay" id="text-modal" onclick="textModalBgClick(event)">
+  <div class="text-modal-box">
+    <div class="text-modal-header">
+      <span id="text-modal-title">Output</span>
+      <div class="modal-actions">
+        <button class="modal-btn" onclick="copyResult()">Copy</button>
+        <button class="modal-btn" onclick="downloadResult()">Download</button>
+        <button class="modal-btn close-btn" onclick="closeTextModal()">&#215;</button>
+      </div>
+    </div>
+    <div class="text-modal-body">
+      <textarea id="text-modal-output" readonly></textarea>
+    </div>
+    <div class="text-modal-footer">
+      <span id="text-modal-stats"></span>
+      <span>ESC &#183; click ngoài để đóng</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>
